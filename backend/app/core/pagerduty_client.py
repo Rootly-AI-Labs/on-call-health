@@ -4,6 +4,7 @@ PagerDuty API client for fetching incident and user data.
 
 import asyncio
 import logging
+from urllib.parse import urlparse
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 import aiohttp
@@ -58,8 +59,7 @@ class PagerDutyAPIClient:
             "Content-Type": "application/json"
         }
         
-        token_suffix = api_token[-4:] if len(api_token) > 4 else "***"
-        logger.debug(f"PAGERDUTY CLIENT: Initialized with token ending in {token_suffix}")
+        logger.debug("PAGERDUTY CLIENT: Initialized")
         
     async def test_connection(self) -> Dict[str, Any]:
         """Test the PagerDuty API connection and get account info."""
@@ -112,10 +112,11 @@ class PagerDutyAPIClient:
                 users = users_data.get("users", [])
                 if users:
                     html_url = users[0].get("html_url", "")
-                    if html_url and "pagerduty.com" in html_url:
+                    pd_host = (urlparse(html_url).hostname or "").lower() if html_url else ""
+                    if pd_host.endswith(".pagerduty.com"):
                         try:
                             # Extract subdomain from URL like https://orgname.pagerduty.com/...
-                            subdomain = html_url.split("//")[1].split(".")[0]
+                            subdomain = pd_host.split(".")[0]
                             if subdomain and subdomain != "www":
                                 org_name = subdomain.title()
                         except (IndexError, AttributeError):
@@ -666,11 +667,8 @@ class PagerDutyAPIClient:
                         
                         if response.status != 200:
                             error_text = await response.text()
-                            token_suffix = self.api_token[-4:] if len(self.api_token) > 4 else "***"
                             logger.error(f"PD GET_INCIDENTS: API ERROR - HTTP {response.status}")
-                            logger.error(f"PD GET_INCIDENTS: Token ending in {token_suffix}")
                             logger.error(f"PD GET_INCIDENTS: URL: {self.base_url}/incidents")
-                            logger.error(f"PD GET_INCIDENTS: Headers: {dict(self.headers)}")
                             logger.error(f"PD GET_INCIDENTS: Params: since={since_str}, until={until_str}")
                             logger.error(f"PD GET_INCIDENTS: Response: {error_text}")
                             break
@@ -1074,8 +1072,7 @@ class PagerDutyDataCollector:
             team_ids: Optional list of PagerDuty team IDs to scope the query.
                       When None, all account teams are fetched and used.
         """
-        token_suffix = self.client.api_token[-4:] if len(self.client.api_token) > 4 else "***"
-        logger.info(f"PAGERDUTY COLLECTION: Starting {days_back}-day collection with token ending in {token_suffix}")
+        logger.info(f"PAGERDUTY COLLECTION: Starting {days_back}-day collection")
 
         until = datetime.now(pytz.UTC)
         since = until - timedelta(days=days_back)
