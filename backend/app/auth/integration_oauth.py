@@ -10,6 +10,7 @@ import httpx
 from fastapi import HTTPException, status
 
 from ..core.config import settings
+from ..core.jira_url_validation import validate_cloud_id
 
 logger = logging.getLogger(__name__)
 
@@ -439,6 +440,10 @@ class JiraIntegrationOAuth:
 
     async def get_user_info(self, access_token: str, cloud_id: str) -> Dict[str, Any]:
         headers = {"Authorization": f"Bearer {access_token}", "Accept": "application/json"}
+        try:
+            cloud_id = validate_cloud_id(cloud_id)
+        except ValueError:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid Jira cloud id")
         url = f"{self.api_base}/{cloud_id}/rest/api/3/myself"
         async with httpx.AsyncClient() as client:
             resp = await client.get(url, headers=headers)

@@ -15,6 +15,7 @@ function getTextAfterSummary(html: string): string {
   // Remove HTML tags and get plain text
   const text = html
     .replace(/<[^>]*>/g, '')
+    .replace(/[<>]/g, '')
     .replace(/\n\n+/g, ' ')
     .trim();
 

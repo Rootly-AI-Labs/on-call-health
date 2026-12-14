@@ -22,6 +22,7 @@ from ...models import get_db, User, JiraIntegration, JiraWorkspaceMapping, UserC
 from ...auth.dependencies import get_current_user
 from ...auth.integration_oauth import jira_integration_oauth
 from ...core.config import settings
+from ...core.jira_url_validation import validate_cloud_id
 
 router = APIRouter(prefix="/jira", tags=["jira-integration"])
 logger = logging.getLogger(__name__)
@@ -338,10 +339,18 @@ async def connect_jira_manual(
         Success response with integration details or error
     """
     body = await request.json()
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Request body must be a JSON object")
     token = body.get("token")
     site_url = body.get("site_url")
     email = body.get("email")
     user_info = body.get("user_info")
+
+    if not all(isinstance(v, str) for v in (token, site_url, email) if v is not None):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="token, site_url and email must be strings"
+        )
 
     if not token:
         raise HTTPException(
@@ -420,6 +429,11 @@ async def connect_jira_manual(
     jira_display_name = validated_user_info.get("display_name")
     jira_email = validated_user_info.get("email")
     jira_cloud_id = result.get("cloud_id")
+    if jira_cloud_id:
+        try:
+            jira_cloud_id = validate_cloud_id(jira_cloud_id)
+        except ValueError:
+            jira_cloud_id = None
 
     # cloud_id is required for Jira integrations
     if not jira_cloud_id:
@@ -633,9 +647,18 @@ async def validate_jira_token(
         user_info: dict | None - User display name, email if valid
     """
     body = await request.json()
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Request body must be a JSON object")
     token = body.get("token")
     site_url = body.get("site_url")
     email = body.get("email")
+
+    if not all(isinstance(v, str) for v in (token, site_url, email) if v is not None):
+        return {
+            "valid": False,
+            "error": "token, site_url and email must be strings",
+            "error_type": "format"
+        }
 
     if not token:
         return {

@@ -23,6 +23,7 @@ from ..core.validation_cache import (
     invalidate_validation_cache,
 )
 from ..core.error_messages import get_error_response
+from ..core.jira_url_validation import normalize_jira_site_url, validate_cloud_id
 from ..models import GitHubIntegration, LinearIntegration, JiraIntegration
 from .token_refresh_coordinator import refresh_token_with_lock
 
@@ -179,7 +180,8 @@ class IntegrationValidator:
     ) -> Dict[str, Any]:
         """Validate Jira API Token (requires email for Basic Auth)."""
         redacted_email = f"***@{email.split('@')[1]}" if email and '@' in email else "[invalid]"
-        logger.info(f"Jira validation: token_len={len(token) if token else 0}, site_url={site_url}, email={redacted_email}")
+        safe_site_url = str(site_url).replace("\n", "").replace("\r", "")
+        logger.info(f"Jira validation: token_len={len(token) if token else 0}, site_url={safe_site_url}, email={redacted_email}")
 
         # Format validation
         if not token or not token.strip():
@@ -198,13 +200,13 @@ class IntegrationValidator:
             error["error"] = "Email is required for Jira API token authentication"
             return {"valid": False, **error}
 
-        # Normalize site URL
-        site_url = site_url.strip().rstrip("/")
-        # Replace http:// with https:// or add https:// if missing
-        if site_url.startswith("http://"):
-            site_url = site_url.replace("http://", "https://", 1)
-        elif not site_url.startswith("https://"):
-            site_url = f"https://{site_url}"
+        # Normalize site URL and restrict it to Jira Cloud hosts
+        try:
+            site_url = normalize_jira_site_url(site_url)
+        except ValueError as exc:
+            logger.warning("Jira validation failed: %s", exc)
+            error = get_error_response("jira", "site_url")
+            return {"valid": False, **error}
         logger.info(f"Jira validation: normalized site_url={site_url}")
 
         # Basic format check - Jira tokens are base64-ish alphanumeric
@@ -896,9 +898,7 @@ class IntegrationValidator:
                     "Accept": "application/json"
                 }
                 # Use direct site URL for manual tokens
-                site_url = integration.jira_site_url
-                if not site_url.startswith("https://"):
-                    site_url = f"https://{site_url}"
+                site_url = normalize_jira_site_url(integration.jira_site_url)
                 url = f"{site_url}/rest/api/3/myself"
             else:
                 # OAuth tokens use Bearer auth with cloud API URL
@@ -906,7 +906,7 @@ class IntegrationValidator:
                     "Authorization": f"Bearer {token}",
                     "Accept": "application/json"
                 }
-                url = f"https://api.atlassian.com/ex/jira/{integration.jira_cloud_id}/rest/api/3/myself"
+                url = f"https://api.atlassian.com/ex/jira/{validate_cloud_id(integration.jira_cloud_id)}/rest/api/3/myself"
 
             try:
                 async with httpx.AsyncClient(timeout=10.0) as client:
