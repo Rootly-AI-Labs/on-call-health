@@ -158,7 +158,7 @@ export function UnifiedSlackCard({
                                 statusData.user_workspace_mappings?.[0]?.workspace_name ||
                                 'Unknown workspace'
         // Sanitize workspace name to prevent XSS (remove any HTML/script tags)
-        const workspaceName = rawWorkspaceName.replace(/<[^>]*>/g, '').replace(/[<>]/g, '')
+        const workspaceName = rawWorkspaceName.replace(/[<>]/g, '')
         toast.success(`✅ Workspace is properly registered! /oncall-health command should work.\n\nRegistered workspace: ${workspaceName}`)
       } else {
         if (!slackIntegration?.workspace_id) {

@@ -180,7 +180,8 @@ class IntegrationValidator:
     ) -> Dict[str, Any]:
         """Validate Jira API Token (requires email for Basic Auth)."""
         redacted_email = f"***@{email.split('@')[1]}" if email and '@' in email else "[invalid]"
-        logger.info(f"Jira validation: token_len={len(token) if token else 0}, site_url={site_url!r}, email={redacted_email}")
+        safe_site_url = str(site_url).replace("\n", "").replace("\r", "")
+        logger.info(f"Jira validation: token_len={len(token) if token else 0}, site_url={safe_site_url}, email={redacted_email}")
 
         # Format validation
         if not token or not token.strip():
